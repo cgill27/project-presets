@@ -31,9 +31,16 @@ export async function inspect(folder) {
   } catch {
     throw new Error(`Can't open ${folder}`);
   }
-  if (r.code !== 0) throw new Error(`${folder} is not a git checkout`);
-  const [top, branch] = out(r).split("\n");
-  return { top, branch };
+  if (r.code === 0) {
+    const [top, branch] = out(r).split("\n");
+    return { top, branch };
+  }
+  // A checkout with no commits yet (a fresh `git init`, or a clone of an empty repository) has no HEAD to resolve,
+  // so the call above fails there too: ask for the folder alone, and read the branch's name without resolving it.
+  const t = await git(folder, ["rev-parse", "--show-toplevel"]);
+  if (t.code !== 0) throw new Error(`${folder} is not a git checkout`);
+  const b = await git(folder, ["symbolic-ref", "--short", "-q", "HEAD"]);
+  return { top: out(t), branch: (b.code === 0 && out(b)) || "HEAD" };
 }
 
 /** {user} is git config user.name, falling back to user.email's local part. */
@@ -91,6 +98,9 @@ async function fetchRemote(folder, g, log) {
 export async function baseRef(folder, g) {
   for (const ref of [`${g.remote}/${g.base}`, g.base]) {
     if ((await git(folder, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])).code === 0) return ref;
+  }
+  if ((await git(folder, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])).code !== 0 && !out(await git(folder, ["rev-list", "-n", "1", "--all"]))) {
+    throw new Error(`${folder} has no commits yet: make a first commit before creating a worktree`);
   }
   throw new Error(`No base branch ${g.remote}/${g.base} or ${g.base} in this checkout`);
 }

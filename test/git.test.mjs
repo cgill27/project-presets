@@ -32,6 +32,13 @@ test("inspect returns the top folder and branch", async () => {
   assert.deepEqual(await G.inspect(dir), { top: dir, branch: "main" });
 });
 
+test("inspect accepts a checkout with no commits yet", async () => {
+  const dir = realpathSync(scratch());
+  sh(dir, "init", "-q", "-b", "trunk");
+  assert.deepEqual(await G.inspect(dir), { top: dir, branch: "trunk" });
+  await assert.rejects(G.createWorktree(project(dir), "x", note), /has no commits yet/);
+});
+
 test("inspect explains a folder that is not a checkout or does not exist", async () => {
   await assert.rejects(G.inspect(scratch()), /is not a git checkout/);
   await assert.rejects(G.inspect("/no/such/folder/at/all"), /Can't open/);
