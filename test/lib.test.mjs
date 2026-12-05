@@ -438,3 +438,9 @@ test("templateChanges lists the settings that differ; applyTemplateChanges write
   out.startup.setup.push("x");
   assert.deepEqual(changes[1].value, ["npm ci"], "values are copied, not shared");
 });
+
+test("nextSpaceName numbers one more space on a checkout", async () => {
+  const { nextSpaceName } = await import("../mods/project-presets/lib.js");
+  assert.equal(nextSpaceName("demo", ["demo"]), "demo 2");
+  assert.equal(nextSpaceName("demo", ["demo", "demo 2", "demo 4"]), "demo 3");
+});

@@ -27,6 +27,8 @@ Every view of the popup. The projects shown are demo data.
 
 Type to filter; the match is fuzzy and covers the name, the group and the folder name. Open spaces come first, then pinned projects (★), then recent ones. Each row ends with what Enter will do: `worktree` (always a new one), `worktree?` (asks for a branch name) or `checkout` (opens the folder itself). Scroll with the wheel or the arrow keys.
 
+A project whose checkout is already open as a space is not opened twice: Enter on it (when it opens the checkout) and Shift+Enter switch to that space. To get one more space on the same checkout, press **Ctrl+Enter** (**⌘Enter** on macOS) or click **New space** in the detail card, which shows when a space is open. The new space is named after the project with a number (`myproject 2`). The fetch, the fast-forward and the setup commands are skipped for it, since the open space is using the checkout.
+
 ![Project list](docs/screenshots/01-project-list.png)
 
 | Search by name (`apgw`) | Search by group (`pers`) |
@@ -57,7 +59,7 @@ The list is split into **Open now**, **Pinned** and **Everything else** (no head
 
 **The toolbar** under the search box holds the buttons: Add project, then Duplicate, Worktrees, Edit and Delete for the highlighted project (it says "acts on <name>"), and at the right Scan…, Import / export…, the Launcher button and Show/Hide details. Each has a key, listed in the line at the bottom. **Settings** and a **×** that closes the picker sit in the heading, beside Esc; every other screen has the × too.
 
-**The detail card** sits beside the list: agent, branch, changes, worktrees, when you last opened the project, and the layout choices as small pictures of their panes (click one, or press **ctrl+alt+L**). It says what Enter will do ("Enter asks for a branch name and opens agent + terminal below") and holds the Open, Checkout, Worktrees, Edit and Delete buttons. Hide it with **ctrl+alt+I** (**⌘⌥I** on macOS) or the Hide details button, if it is too large or not wanted; the choice is remembered. Without it the layout choice sits under the list as text chips and the buttons sit under the list. The popup is 1060 px wide; narrow `overlay.width` in `mod.json` if you never use the card.
+**The detail card** sits beside the list: agent, branch, changes, worktrees, when you last opened the project, and the layout choices as small pictures of their panes (click one, or press **ctrl+alt+L**). It says what Enter will do ("Enter asks for a branch name and opens agent + terminal below") and holds the Open, Checkout and (for a project with an open space) New space buttons. Hide it with **ctrl+alt+I** (**⌘⌥I** on macOS) or the Hide details button, if it is too large or not wanted; the choice is remembered. Without it the layout choice sits under the list as text chips and the buttons sit under the list. The popup is 1060 px wide; narrow `overlay.width` in `mod.json` if you never use the card.
 
 **If the picker is slow or the app's CPU jumps when you open it, update herdr-core.** Older versions of herdr-core burned a full CPU core while this popup (and any popup like it) was open; the herdr-core release notes mention the fix. If you can't update, hide the card and set `"gitInfo": false`.
 

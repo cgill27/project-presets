@@ -1,5 +1,5 @@
 // Project Presets: a picker of configured git checkouts, each with its own worktree and startup
-// settings. Type to filter, ↑/↓ and Enter to open, Shift+Enter for the main checkout, Add project / Edit / Worktrees / Delete
+// settings. Type to filter, ↑/↓ and Enter to open, Shift+Enter for the main checkout, Ctrl+Enter for one more space on it, Add project / Edit / Worktrees / Delete
 // buttons (or alt/ctrl/cmd + n, e, w, d), alt+b (cmd+alt+B on a Mac) to go back a screen. Herdr itself closes a popup on Esc and
 // never passes that key to the mod, so Esc can only close the picker.
 
@@ -7,10 +7,10 @@ import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, VirtualListScrollHandle, v_virtual_list } from "gpui-base";
 import { exec, knownAgents, window, theme, props, closeOverlay, run, pickFolder, shared, setShared, home, spaces, readTextFile, writeTextFile, layout, layouts, appHome } from "herdr";
 import { loadConfig, saveConfig, dataFilePath, loadTrust, saveTrust } from "./config.js";
-import { inspect, projectFolder, previewBranch, createWorktree, worktreeSpaceName, listWorktrees, removeWorktree, prepareMain, runSetup, findSpace, launch, gitSummary, folderExists, scanFolder, detectBase, writeRepoFile, mapLimit } from "./git.js";
+import { inspect, projectFolder, previewBranch, createWorktree, worktreeSpaceName, listWorktrees, removeWorktree, prepareMain, runSetup, findSpace, openSpaces, launch, gitSummary, folderExists, scanFolder, detectBase, writeRepoFile, mapLimit } from "./git.js";
 import { readDemo } from "./demo.js";
 import { initLog, log, logError } from "./log.js";
-import { fuzzy, blankProject, shortHome, splitList, joinList, basename, allLayouts, nextLayout, layoutPlan, fuzzyPositions, highlightRuns, commandName, agentOptions, ago, listItems, layoutRects, enterAction, spaceColor, defaultTemplate, duplicateProject, startFromTemplate, expandHome, exportData, parseBackup, mergeProjects, mergeLayouts, exportFileName, withLauncherBlocks, templateChanges, applyTemplateChanges, PRESET_FILE, parseRepoPreset, applyRepoPreset, presetSummary, repoPresetOf, normalizeScan, dropNested, discoveredProject, savedProject, SCAN_MAX } from "./lib.js";
+import { nextSpaceName, fuzzy, blankProject, shortHome, splitList, joinList, basename, allLayouts, nextLayout, layoutPlan, fuzzyPositions, highlightRuns, commandName, agentOptions, ago, listItems, layoutRects, enterAction, spaceColor, defaultTemplate, duplicateProject, startFromTemplate, expandHome, exportData, parseBackup, mergeProjects, mergeLayouts, exportFileName, withLauncherBlocks, templateChanges, applyTemplateChanges, PRESET_FILE, parseRepoPreset, applyRepoPreset, presetSummary, repoPresetOf, normalizeScan, dropNested, discoveredProject, savedProject, SCAN_MAX } from "./lib.js";
 
 const RECENT = "project-presets.recent";
 const EXPORT_DIR = "~/Downloads";
@@ -37,6 +37,7 @@ const backKey = () => (mac() ? "⌘⌥B" : "alt+b");
 const FOOTER_SIZE = 11.5;
 const LAYOUT_HINT = () => (mac() ? "⌘⌥L" : "ctrl+alt+L");
 const DETAIL_HINT = () => (mac() ? "⌘⌥I" : "ctrl+alt+I");
+const NEW_SPACE_HINT = () => (mac() ? "⌘Enter" : "Ctrl+Enter");
 
 // Sizes are written as designed and go through z(), which applies the person's text size (Settings).
 const SCALE = "project-presets.scale"; // the text size as a share of the designed one (kept between sessions)
@@ -291,9 +292,9 @@ export default class ProjectPresets extends View {
   presetTextOf(p) { return this.foundRaw.find((f) => f.folder === projectFolder(p))?.presetText ?? null; }
 
   /** A found project whose repo has a preset file nobody has answered about: show what it sets before anything runs. */
-  askTrust(p, mainOnly) {
+  askTrust(p, mainOnly, another = false) {
     const text = this.presetTextOf(p);
-    this.trustAsk = { folder: projectFolder(p), name: p.name, mainOnly, text, lines: presetSummary(parseRepoPreset(text)) };
+    this.trustAsk = { folder: projectFolder(p), name: p.name, mainOnly, another, text, lines: presetSummary(parseRepoPreset(text)) };
     this.mode = "trust";
     this.error = null;
     this.cx.notify();
@@ -313,7 +314,7 @@ export default class ProjectPresets extends View {
       this.trustAsk = null;
       this.mode = "list";
       const p = this.found().find((x) => projectFolder(x) === a.folder);
-      if (p) this.open(await this.ensureBase(p), a.mainOnly);
+      if (p) this.open(await this.ensureBase(p), a.mainOnly, a.another);
     } finally { a.busy = false; }
     this.cx.notify();
   }
@@ -692,7 +693,7 @@ export default class ProjectPresets extends View {
    *  one this launch uses lit; for a second after a change the lit one turns bold with an accent ring. */
   footer(t, p, list) {
     const hints = list
-      ? [["Enter", "opens"], ["Shift+Enter", "checkout"], [key("n"), "add"], [key("u"), "copy"], [key("x"), "export"], [key("f"), "scan"], [key("s"), "settings"], [key("e"), "edit"], [key("w"), "worktrees"], [key("d"), "delete"], [LAYOUT_HINT(), "layout"], [DETAIL_HINT(), "details"]]
+      ? [["Enter", "opens"], ["Shift+Enter", "checkout"], [NEW_SPACE_HINT(), "new space"], [key("n"), "add"], [key("u"), "copy"], [key("x"), "export"], [key("f"), "scan"], [key("s"), "settings"], [key("e"), "edit"], [key("w"), "worktrees"], [key("d"), "delete"], [LAYOUT_HINT(), "layout"], [DETAIL_HINT(), "details"]]
       : [["Enter", "creates"], [backKey(), "back"], ["Esc", "closes"]];
     const current = this.layoutNameFor(p);
     const lit = this.layoutLit;
@@ -743,32 +744,33 @@ export default class ProjectPresets extends View {
     return row.children(highlightRuns(name, at).map((r) => r.hit ? div().font_bold().text_color(t.accent).child(r.text) : div().child(r.text)));
   }
 
-  /** Enter (mainOnly false) follows the project's worktree mode; Shift+Enter opens the checkout itself. */
-  activate(mainOnly) {
+  /** Enter (mainOnly false) follows the project's worktree mode; Shift+Enter opens the checkout itself. `another`
+   *  (Ctrl+Enter, the New space button) opens the checkout in a new space even when a space on it is already open. */
+  activate(mainOnly, another = false) {
     const r = this.selected();
     if (!r || this.mode !== "list") return;
     if (r.p.template) return this.duplicateSelected(); // a template has no folder to open: Enter makes a project from it
-    if (r.p.discovered) return this.openFound(r.p, mainOnly);
-    this.open(r.p, mainOnly);
+    if (r.p.discovered) return this.openFound(r.p, mainOnly, another);
+    this.open(r.p, mainOnly, another);
   }
 
-  open(p, mainOnly) {
+  open(p, mainOnly, another = false) {
     this.target = p;
-    const mode = mainOnly ? "never" : p.worktree.mode;
+    const mode = mainOnly || another ? "never" : p.worktree.mode;
     if (mode === "ask") return this.askName(p);
-    this.start(p, mode === "always");
+    this.start(p, mode === "always", "", another);
   }
 
   /** A found checkout: a repo preset nobody has answered about is shown first; otherwise git is asked for the base
    *  branch (nobody configured one), then it opens like any project. */
-  openFound(p, mainOnly) {
-    if (p.preset === "review") return this.askTrust(p, mainOnly);
+  openFound(p, mainOnly, another = false) {
+    if (p.preset === "review") return this.askTrust(p, mainOnly, another);
     if (this.opening) return;
     this.opening = true;
     return this.guard("open project", async () => {
       try {
         const ready = await this.ensureBase(p);
-        if (this.mode === "list") this.open(ready, mainOnly);
+        if (this.mode === "list") this.open(ready, mainOnly, another);
       } finally { this.opening = false; }
       this.cx.notify();
     })();
@@ -812,7 +814,9 @@ export default class ProjectPresets extends View {
     cx?.notify();
   }
 
-  start(p, worktree, slugText = "") {
+  /** `another`: a space on the checkout is open and one more is wanted. The checkout is left as it is (no
+   *  fast-forward, no setup commands: whatever runs in the open space is using it) and the new space gets a number. */
+  start(p, worktree, slugText = "", another = false) {
     this.mode = "busy";
     this.notes = [];
     this.error = null;
@@ -826,7 +830,9 @@ export default class ProjectPresets extends View {
         let folder = projectFolder(p);
         let name = p.name;
         const existing = findSpace(p);
-        if (worktree) {
+        if (!worktree && existing && another) {
+          name = nextSpaceName(p.name, openSpaces(p).map((s) => s.name));
+        } else if (worktree) {
           invalidate(projectFolder(p)); // the worktree count changes
           const wt = await createWorktree(p, slugText, log);
           invalidate(projectFolder(p));
@@ -1312,6 +1318,7 @@ export default class ProjectPresets extends View {
       const n = this.rows().length;
       if (k === "down" && n) { this.at = (this.at + 1) % n; this.revealRow(); }
       else if (k === "up" && n) { this.at = (this.at + n - 1) % n; this.revealRow(); }
+      else if (k === "enter" && (ctrl || e.modifiers.platform)) { this.handled = Date.now(); this.activate(true, true); }
       else if (k === "enter" && e.modifiers.shift) { this.handled = Date.now(); this.activate(true); }
       else if (k === "d" && mod) this.deleteSelected();
       else if (k === "w" && mod) this.openWorktrees();
@@ -1534,7 +1541,8 @@ export default class ProjectPresets extends View {
       .child(div().text_size(z(12)).text_color(t.dim).child(p.preset === "review" ? "Enter shows the repo's preset file first; nothing opens until you answer." : `Enter ${what}${shown && shown.name ? ` and opens ${(shown.label ?? shown.name).toLowerCase()}` : " and opens the agent alone"}.`))
       .child(h_flex().gap(8).items_center()
         .child(this.button(t, "pp-open", openLabel, true, () => { this.activate(false); cx.notify(); }))
-        .child(this.button(t, "pp-checkout", "Checkout", false, () => { this.activate(true); cx.notify(); })));
+        .child(this.button(t, "pp-checkout", "Checkout", false, () => { this.activate(true); cx.notify(); }))
+        .when(Boolean(r.space), (el) => el.child(this.button(t, "pp-another", "New space", false, () => { this.activate(true, true); cx.notify(); }))));
   }
 
   /** Under the list: the hints and the layout choice, then the buttons. With the card its buttons are in the card, so

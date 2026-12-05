@@ -289,6 +289,37 @@ test("an already-open space is focused instead of opening another", async () => 
   assert.equal(state.closed, 1);
 });
 
+test("Ctrl+Enter opens one more space on a checkout that is already open, without setup", async () => {
+  const dir = makeRepo();
+  const { v, cx } = await open([proj("demo", dir, { worktree: { mode: "ask" }, startup: { setup: ["touch ran-setup"] } })]);
+  state.spaces = [{ id: "sp-open", name: "demo", folder: dir, machine: null }, { id: "sp-2", name: "demo 2", folder: dir, machine: null }];
+  press(v, cx, "enter", { control: true });
+  await cx.settle();
+  assert.deepEqual(spaceNew().map((r) => [r.args.name, r.args.folder]), [["demo 3", dir]]);
+  assert.ok(!state.runs.some((r) => r.command === "space.select"));
+  assert.ok(!existsSync(`${dir}/ran-setup`), "the checkout in use is left alone");
+  assert.equal(state.closed, 1);
+});
+
+test("Ctrl+Enter on a checkout with no open space opens it as usual", async () => {
+  const dir = makeRepo();
+  const { v, cx } = await open([proj("demo", dir, { worktree: { mode: "always" } })]);
+  press(v, cx, "enter", { control: true });
+  await cx.settle();
+  assert.deepEqual(spaceNew().map((r) => [r.args.name, r.args.folder]), [["demo", dir]]);
+});
+
+test("the card offers New space only for a project with an open space", async () => {
+  const dir = makeRepo();
+  const { v, cx } = await open([proj("demo", dir, { worktree: { mode: "never" } })]);
+  const button = () => findAll(rendered(v), (e) => e.op?.("id")?.[0] === "pp-another")[0];
+  assert.equal(button(), undefined);
+  state.spaces = [{ id: "sp-open", name: "demo", folder: dir, machine: null }];
+  button().op("on_click")[0]();
+  await cx.settle();
+  assert.deepEqual(spaceNew().map((r) => r.args.name), ["demo 2"]);
+});
+
 test("a folder that is not a git checkout shows the error and Escape returns", async () => {
   const { v, cx } = await launchFirst([proj("demo", scratch(), { worktree: { mode: "never" } })]);
   assert.match(v.error, /not a git checkout/);

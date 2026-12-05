@@ -171,7 +171,9 @@ async function realPath(p) {
   } catch { return p; }
 }
 
-export const findSpace = (project) => spaces().find((s) => !s.machine && s.folder === projectFolder(project));
+/** The spaces open on the project's checkout on this computer. */
+export const openSpaces = (project) => spaces().filter((s) => !s.machine && s.folder === projectFolder(project));
+export const findSpace = (project) => openSpaces(project)[0];
 
 /** Opens the folder as a space, with the project's agent, first prompt and extra tabs. */
 /** The sidebar name for a worktree's space, from the project's template; falls back to "<name> · <branch>". */

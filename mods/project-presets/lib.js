@@ -617,3 +617,8 @@ export function savedProject(p) {
   delete copy.presetError;
   return copy;
 }
+
+/** The name for one more space on a checkout: the first of "name 2", "name 3"… that no open space has. */
+export function nextSpaceName(name, taken) {
+  for (let n = 2; ; n++) if (!taken.includes(`${name} ${n}`)) return `${name} ${n}`;
+}
